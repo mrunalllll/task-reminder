@@ -1,221 +1,97 @@
 /**
- * TaskForm.jsx
- * -------------
- * Form to create or edit a task.
- * Fields come directly from the backend Task model:
- *   title, description, subject, priority, status, dueDate
- *
- * Props:
- *   initialData  — if editing, pass the existing task object
- *   onSubmit     — async function called with form data
- *   onCancel     — function to close the form
- *   loading      — boolean to show loading state
+ * TaskForm.jsx — Add or edit a task modal.
+ * Fields: title, subject, description, priority, status, dueDate
  */
 
 import { useState } from 'react'
-import { motion } from 'framer-motion'
-import { X, Save } from 'lucide-react'
+import { motion }   from 'framer-motion'
+import { X, Save }  from 'lucide-react'
 
-// Default empty form state
-const EMPTY_FORM = {
-  title:       '',
-  description: '',
-  subject:     '',
-  priority:    'Medium',
-  status:      'Pending',
-  dueDate:     '',
-}
+const EMPTY = { title: '', description: '', subject: '', priority: 'Medium', status: 'Pending', dueDate: '' }
 
 const TaskForm = ({ initialData, onSubmit, onCancel, loading }) => {
-  // Pre-fill with existing task data when editing
-  const [form, setForm] = useState(() => {
-    if (initialData) {
-      return {
-        title:       initialData.title       || '',
-        description: initialData.description || '',
-        subject:     initialData.subject     || '',
-        priority:    initialData.priority    || 'Medium',
-        status:      initialData.status      || 'Pending',
-        // Format date for the date input (YYYY-MM-DD)
-        dueDate: initialData.dueDate
-          ? new Date(initialData.dueDate).toISOString().split('T')[0]
-          : '',
-      }
-    }
-    return EMPTY_FORM
-  })
-
+  const [form,   setForm]   = useState(() => initialData
+    ? { ...EMPTY, ...initialData, dueDate: initialData.dueDate ? new Date(initialData.dueDate).toISOString().split('T')[0] : '' }
+    : EMPTY
+  )
   const [errors, setErrors] = useState({})
 
-  // Update a single field
-  const handleChange = (e) => {
-    const { name, value } = e.target
-    setForm(prev => ({ ...prev, [name]: value }))
-    // Clear error for that field when user starts typing
-    if (errors[name]) setErrors(prev => ({ ...prev, [name]: '' }))
-  }
+  const set = (k, v) => { setForm(f => ({ ...f, [k]: v })); setErrors(e => ({ ...e, [k]: '' })) }
 
-  // Validate required fields before submitting
   const validate = () => {
-    const newErrors = {}
-    if (!form.title.trim())   newErrors.title   = 'Title is required'
-    if (!form.subject.trim()) newErrors.subject = 'Subject is required'
-    return newErrors
+    const e = {}
+    if (!form.title.trim())   e.title   = 'Title is required'
+    if (!form.subject.trim()) e.subject = 'Subject is required'
+    return e
   }
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = (e) => {
     e.preventDefault()
-    const validationErrors = validate()
-    if (Object.keys(validationErrors).length > 0) {
-      setErrors(validationErrors)
-      return
-    }
-
-    // Send empty string dueDate as null to backend
-    const payload = { ...form, dueDate: form.dueDate || null }
-    await onSubmit(payload)
+    const errs = validate()
+    if (Object.keys(errs).length) { setErrors(errs); return }
+    onSubmit({ ...form, dueDate: form.dueDate || null })
   }
 
   return (
-    <motion.div
-      initial={{ opacity: 0, scale: 0.95 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.95 }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
-    >
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
-        {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-gray-100">
-          <h2 className="text-lg font-bold text-gray-900">
-            {initialData ? 'Edit Task' : 'Add New Task'}
-          </h2>
-          <button onClick={onCancel} className="p-2 hover:bg-gray-100 rounded-lg transition-colors">
-            <X className="w-5 h-5 text-gray-500" />
-          </button>
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
+      <motion.div initial={{ scale: 0.95 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }}
+        className="card w-full max-w-lg max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between p-5 border-b border-gray-100 dark:border-gray-800">
+          <h2 className="font-bold text-gray-900 dark:text-white">{initialData ? 'Edit Task' : 'Add New Task'}</h2>
+          <button onClick={onCancel}><X className="w-5 h-5 text-gray-400" /></button>
         </div>
 
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-5">
-
-          {/* Title */}
+        <form onSubmit={handleSubmit} className="p-5 space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1.5">
-              Title <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="text"
-              name="title"
-              value={form.title}
-              onChange={handleChange}
-              placeholder="e.g. Complete Math Assignment"
-              maxLength={100}
-              className={`w-full px-4 py-2.5 border rounded-xl text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500
-                ${errors.title ? 'border-red-400 bg-red-50' : 'border-gray-200 hover:border-gray-300'}`}
-            />
-            {errors.title && <p className="mt-1 text-xs text-red-500">{errors.title}</p>}
+            <label className="label">Title <span className="text-red-500">*</span></label>
+            <input value={form.title} onChange={e => set('title', e.target.value)} maxLength={100}
+              className={`input ${errors.title ? 'border-red-400' : ''}`} placeholder="e.g. Complete Math Assignment" />
+            {errors.title && <p className="text-xs text-red-500 mt-1">{errors.title}</p>}
           </div>
 
-          {/* Subject */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1.5">
-              Subject <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="text"
-              name="subject"
-              value={form.subject}
-              onChange={handleChange}
-              placeholder="e.g. Mathematics, Physics, CS"
-              maxLength={50}
-              className={`w-full px-4 py-2.5 border rounded-xl text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500
-                ${errors.subject ? 'border-red-400 bg-red-50' : 'border-gray-200 hover:border-gray-300'}`}
-            />
-            {errors.subject && <p className="mt-1 text-xs text-red-500">{errors.subject}</p>}
+            <label className="label">Subject <span className="text-red-500">*</span></label>
+            <input value={form.subject} onChange={e => set('subject', e.target.value)} maxLength={50}
+              className={`input ${errors.subject ? 'border-red-400' : ''}`} placeholder="e.g. Mathematics" />
+            {errors.subject && <p className="text-xs text-red-500 mt-1">{errors.subject}</p>}
           </div>
 
-          {/* Description */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1.5">Description</label>
-            <textarea
-              name="description"
-              value={form.description}
-              onChange={handleChange}
-              placeholder="Add more details about this task..."
-              maxLength={500}
-              rows={3}
-              className="w-full px-4 py-2.5 border border-gray-200 hover:border-gray-300 rounded-xl text-sm resize-none transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-            <p className="mt-1 text-xs text-gray-400 text-right">{form.description.length}/500</p>
+            <label className="label">Description</label>
+            <textarea value={form.description} onChange={e => set('description', e.target.value)}
+              rows={3} maxLength={500} className="input resize-none" placeholder="Add details..." />
           </div>
 
-          {/* Priority + Status — side by side */}
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Priority</label>
-              <select
-                name="priority"
-                value={form.priority}
-                onChange={handleChange}
-                className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
-              >
-                <option value="Low">Low</option>
-                <option value="Medium">Medium</option>
-                <option value="High">High</option>
+              <label className="label">Priority</label>
+              <select value={form.priority} onChange={e => set('priority', e.target.value)} className="input">
+                <option>Low</option><option>Medium</option><option>High</option>
               </select>
             </div>
-
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Status</label>
-              <select
-                name="status"
-                value={form.status}
-                onChange={handleChange}
-                className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
-              >
-                <option value="Pending">Pending</option>
-                <option value="In Progress">In Progress</option>
-                <option value="Completed">Completed</option>
+              <label className="label">Status</label>
+              <select value={form.status} onChange={e => set('status', e.target.value)} className="input">
+                <option>Pending</option><option value="In Progress">In Progress</option><option>Completed</option>
               </select>
             </div>
           </div>
 
-          {/* Due Date */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1.5">Due Date (optional)</label>
-            <input
-              type="date"
-              name="dueDate"
-              value={form.dueDate}
-              onChange={handleChange}
-              className="w-full px-4 py-2.5 border border-gray-200 hover:border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
+            <label className="label">Due Date (optional)</label>
+            <input type="date" value={form.dueDate} onChange={e => set('dueDate', e.target.value)} className="input" />
           </div>
 
-          {/* Submit + Cancel */}
-          <div className="flex gap-3 pt-2">
-            <button
-              type="button"
-              onClick={onCancel}
-              disabled={loading}
-              className="flex-1 px-4 py-2.5 border border-gray-200 text-gray-700 rounded-xl text-sm font-medium hover:bg-gray-50 transition-colors disabled:opacity-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={loading}
-              className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-medium hover:bg-blue-700 transition-colors disabled:opacity-50"
-            >
-              {loading ? (
-                <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-              ) : (
-                <Save className="w-4 h-4" />
-              )}
+          <div className="flex gap-3 pt-1">
+            <button type="button" onClick={onCancel} disabled={loading} className="btn-secondary flex-1">Cancel</button>
+            <button type="submit" disabled={loading} className="btn-primary flex-1">
+              {loading ? <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> : <Save className="w-4 h-4" />}
               {loading ? 'Saving...' : initialData ? 'Save Changes' : 'Add Task'}
             </button>
           </div>
         </form>
-      </div>
+      </motion.div>
     </motion.div>
   )
 }

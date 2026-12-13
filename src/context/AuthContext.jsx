@@ -1,70 +1,91 @@
 /**
  * AuthContext.jsx
  * -----------------
- * This provides login state to the whole app.
- * Any component can call useAuth() to know:
- *   - who is logged in (user)
- *   - whether we're checking auth (loading)
- *   - login / logout functions
+ * Authentication using localStorage only.
+ * No backend server required — works on Netlify without any API.
+ *
+ * Users register → credentials stored locally → login checks them.
+ * This is single-device auth (not multi-device sync).
  */
 
 import { createContext, useContext, useState, useEffect } from 'react'
-import { loginUser, registerUser } from '../services/authService'
+import { load, save, KEYS } from '../utils/storage'
+import { genId } from '../utils/helpers'
 
-// Create the context
 const AuthContext = createContext(null)
-
-// Hook — call this in any component to access auth state
 export const useAuth = () => useContext(AuthContext)
 
 export const AuthProvider = ({ children }) => {
-  const [user, setUser]       = useState(null)
-  const [token, setToken]     = useState(null)
-  const [loading, setLoading] = useState(true) // true while we check localStorage
+  const [user,    setUser]    = useState(null)
+  const [loading, setLoading] = useState(true)
 
-  // On app start, restore user from localStorage if they were previously logged in
+  // On app start, check if a session exists
   useEffect(() => {
-    const savedToken = localStorage.getItem('campustask_token')
-    const savedUser  = localStorage.getItem('campustask_user')
-
-    if (savedToken && savedUser) {
-      setToken(savedToken)
-      setUser(JSON.parse(savedUser))
-    }
+    const session = load('ct_session')
+    if (session?.user) setUser(session.user)
     setLoading(false)
   }, [])
 
-  // Save token + user to localStorage and state
-  const saveAuth = (userData, tokenValue) => {
-    localStorage.setItem('campustask_token', tokenValue)
-    localStorage.setItem('campustask_user', JSON.stringify(userData))
-    setToken(tokenValue)
-    setUser(userData)
+  // Register — saves user to localStorage
+  const register = (name, email, password) => {
+    // Check if email already registered
+    const users = load('ct_users', [])
+    const exists = users.find(u => u.email.toLowerCase() === email.toLowerCase())
+    if (exists) throw new Error('An account with this email already exists.')
+
+    const newUser = {
+      id:        genId(),
+      name:      name.trim(),
+      email:     email.toLowerCase(),
+      password,  // Note: for a real app use hashing; localStorage is local only
+      createdAt: new Date().toISOString(),
+    }
+
+    save('ct_users', [...users, newUser])
+
+    // Auto login after register
+    const sessionUser = { id: newUser.id, name: newUser.name, email: newUser.email }
+    save('ct_session', { user: sessionUser })
+    setUser(sessionUser)
+
+    // Initialize default profile
+    const existing = load(KEYS.PROFILE)
+    if (!existing) {
+      save(KEYS.PROFILE, {
+        name:        newUser.name,
+        email:       newUser.email,
+        college:     '',
+        department:  '',
+        year:        '',
+        semester:    '',
+        studyGoal:   2,
+      })
+    }
+
+    return sessionUser
   }
 
-  // Login function — calls the API, then saves the result
-  const login = async (email, password) => {
-    const data = await loginUser(email, password) // throws on error
-    saveAuth(data.user, data.token)
-    return data
+  // Login — checks stored credentials
+  const login = (email, password) => {
+    const users = load('ct_users', [])
+    const user  = users.find(
+      u => u.email.toLowerCase() === email.toLowerCase() && u.password === password
+    )
+    if (!user) throw new Error('Invalid email or password.')
+
+    const sessionUser = { id: user.id, name: user.name, email: user.email }
+    save('ct_session', { user: sessionUser })
+    setUser(sessionUser)
+    return sessionUser
   }
 
-  // Register function — calls the API, then auto-logs in
-  const register = async (name, email, password) => {
-    const data = await registerUser(name, email, password) // throws on error
-    saveAuth(data.user, data.token)
-    return data
-  }
-
-  // Logout — clear everything
+  // Logout
   const logout = () => {
-    localStorage.removeItem('campustask_token')
-    localStorage.removeItem('campustask_user')
-    setToken(null)
+    localStorage.removeItem('ct_session')
     setUser(null)
   }
 
-  const value = { user, token, loading, login, register, logout, isLoggedIn: !!token }
+  const value = { user, loading, login, register, logout, isLoggedIn: !!user }
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

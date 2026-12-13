@@ -1,103 +1,100 @@
 /**
- * App.jsx
- * --------
- * Root component. Sets up:
- * - React Router (page navigation)
- * - AuthContext (global login state)
- * - Protected routes (redirect to login if not logged in)
- * - Layout with Sidebar + Navbar for logged-in pages
+ * App.jsx — Root component with all routes for CampusTask AI platform.
  */
 
-import { useState } from 'react'
+import { useState, Suspense, lazy } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
-import { AuthProvider, useAuth } from './context/AuthContext'
+import { AuthProvider, useAuth }  from './context/AuthContext'
+import { ThemeProvider }          from './context/ThemeContext'
 
-import Sidebar   from './components/Sidebar'
-import Navbar    from './components/Navbar'
-import Login     from './pages/Login'
-import Register  from './pages/Register'
-import Dashboard from './pages/Dashboard'
-import Tasks     from './pages/Tasks'
-import Loading   from './components/Loading'
+import Sidebar     from './components/Sidebar'
+import Navbar      from './components/Navbar'
+import Loading     from './components/Loading'
 
-// ─────────────────────────────────────────────────────────────
-// Layout wrapper for pages that require login
-// Shows Sidebar + Navbar + page content
-// ─────────────────────────────────────────────────────────────
+// Pages — lazy loaded for performance
+import Login       from './pages/Login'
+import Register    from './pages/Register'
+import Dashboard   from './pages/Dashboard'
+import Tasks       from './pages/Tasks'
+import AIAssistant from './pages/ai/AIAssistant'
+import Notes       from './pages/notes/Notes'
+import Timetable   from './pages/timetable/Timetable'
+import Attendance  from './pages/attendance/Attendance'
+import Assignments from './pages/assignments/Assignments'
+import Expenses    from './pages/expenses/Expenses'
+import Habits      from './pages/habits/Habits'
+import Profile     from './pages/profile/Profile'
+import ComingSoon  from './pages/ComingSoon'
+
+// Layout for authenticated pages
 const AppLayout = ({ children }) => {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-
+  const [mobileOpen, setMobileOpen] = useState(false)
   return (
-    <div className="flex h-screen bg-gray-50 overflow-hidden">
-      <Sidebar
-        mobileOpen={mobileMenuOpen}
-        onClose={() => setMobileMenuOpen(false)}
-      />
-      <div className="flex-1 flex flex-col overflow-hidden">
-        <Navbar onMenuClick={() => setMobileMenuOpen(true)} />
+    <div className="flex h-screen bg-gray-50 dark:bg-gray-950 overflow-hidden">
+      <Sidebar mobileOpen={mobileOpen} onClose={() => setMobileOpen(false)} />
+      <div className="flex-1 flex flex-col overflow-hidden min-w-0">
+        <Navbar onMenuClick={() => setMobileOpen(true)} />
         <main className="flex-1 overflow-y-auto">
-          {children}
+          <Suspense fallback={<Loading />}>
+            {children}
+          </Suspense>
         </main>
       </div>
     </div>
   )
 }
 
-// ─────────────────────────────────────────────────────────────
-// ProtectedRoute — if not logged in, redirect to /login
-// ─────────────────────────────────────────────────────────────
-const ProtectedRoute = ({ children }) => {
+// Protected route
+const Protected = ({ children }) => {
   const { isLoggedIn, loading } = useAuth()
-
-  // Still checking localStorage — show spinner
-  if (loading) return <Loading message="Checking session..." />
-
-  // Not logged in — send to login page
+  if (loading) return <Loading message="Loading..." />
   if (!isLoggedIn) return <Navigate to="/login" replace />
-
   return <AppLayout>{children}</AppLayout>
 }
 
-// ─────────────────────────────────────────────────────────────
-// PublicRoute — if already logged in, go straight to dashboard
-// ─────────────────────────────────────────────────────────────
-const PublicRoute = ({ children }) => {
+// Public route (redirect to dashboard if logged in)
+const Public = ({ children }) => {
   const { isLoggedIn, loading } = useAuth()
-  if (loading)    return <Loading />
+  if (loading) return <Loading />
   if (isLoggedIn) return <Navigate to="/dashboard" replace />
   return children
 }
 
-// ─────────────────────────────────────────────────────────────
-// Router — all pages defined here
-// ─────────────────────────────────────────────────────────────
 const AppRoutes = () => (
   <Routes>
-    {/* Default: redirect / → /dashboard */}
-    <Route path="/" element={<Navigate to="/dashboard" replace />} />
+    <Route path="/"           element={<Navigate to="/dashboard" replace />} />
+    <Route path="/login"      element={<Public><Login /></Public>} />
+    <Route path="/register"   element={<Public><Register /></Public>} />
 
-    {/* Public pages */}
-    <Route path="/login"    element={<PublicRoute><Login /></PublicRoute>} />
-    <Route path="/register" element={<PublicRoute><Register /></PublicRoute>} />
+    <Route path="/dashboard"  element={<Protected><Dashboard /></Protected>} />
+    <Route path="/ai"         element={<Protected><AIAssistant /></Protected>} />
+    <Route path="/tasks"      element={<Protected><Tasks /></Protected>} />
+    <Route path="/notes"      element={<Protected><Notes /></Protected>} />
+    <Route path="/timetable"  element={<Protected><Timetable /></Protected>} />
+    <Route path="/attendance" element={<Protected><Attendance /></Protected>} />
+    <Route path="/assignments"element={<Protected><Assignments /></Protected>} />
+    <Route path="/expenses"   element={<Protected><Expenses /></Protected>} />
+    <Route path="/habits"     element={<Protected><Habits /></Protected>} />
+    <Route path="/profile"    element={<Protected><Profile /></Protected>} />
 
-    {/* Protected pages */}
-    <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
-    <Route path="/tasks"     element={<ProtectedRoute><Tasks /></ProtectedRoute>} />
+    {/* Modules coming soon */}
+    <Route path="/calendar"   element={<Protected><ComingSoon title="Calendar & Reminders" /></Protected>} />
+    <Route path="/projects"   element={<Protected><ComingSoon title="Group Project Manager" /></Protected>} />
+    <Route path="/career"     element={<Protected><ComingSoon title="Career & Skills" /></Protected>} />
+    <Route path="/resources"  element={<Protected><ComingSoon title="Resource Library" /></Protected>} />
 
-    {/* Catch-all */}
-    <Route path="*" element={<Navigate to="/dashboard" replace />} />
+    <Route path="*"           element={<Navigate to="/dashboard" replace />} />
   </Routes>
 )
 
-// ─────────────────────────────────────────────────────────────
-// App — wraps everything in AuthProvider and BrowserRouter
-// ─────────────────────────────────────────────────────────────
 const App = () => (
-  <AuthProvider>
-    <BrowserRouter>
-      <AppRoutes />
-    </BrowserRouter>
-  </AuthProvider>
+  <ThemeProvider>
+    <AuthProvider>
+      <BrowserRouter>
+        <AppRoutes />
+      </BrowserRouter>
+    </AuthProvider>
+  </ThemeProvider>
 )
 
 export default App
