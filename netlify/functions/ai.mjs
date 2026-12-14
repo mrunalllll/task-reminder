@@ -1,5 +1,5 @@
 /**
- * netlify/functions/ai.js
+ * netlify/functions/ai.mjs
  * ------------------------
  * Secure Netlify Function that calls Google Gemini API.
  * The API key NEVER reaches the browser — it stays on the server.
@@ -8,7 +8,7 @@
  * Body: { prompt: "...", mode: "chat" | "study" | "tasks" | ... }
  */
 
-const { GoogleGenerativeAI } = require('@google/generative-ai')
+import { GoogleGenerativeAI } from '@google/generative-ai'
 
 // Rate limiting: simple in-memory store (resets on function cold start)
 const requestCounts = new Map()
@@ -30,61 +30,56 @@ const isRateLimited = (ip) => {
   return false
 }
 
-exports.handler = async (event) => {
-  // Only allow POST
-  if (event.httpMethod !== 'POST') {
-    return { statusCode: 405, body: JSON.stringify({ error: 'Method not allowed' }) }
-  }
+// CORS headers
+const headers = {
+  'Access-Control-Allow-Origin':  '*',
+  'Access-Control-Allow-Headers': 'Content-Type',
+  'Content-Type': 'application/json',
+}
 
-  // CORS headers
-  const headers = {
-    'Access-Control-Allow-Origin':  '*',
-    'Access-Control-Allow-Headers': 'Content-Type',
-    'Content-Type': 'application/json',
-  }
+const json = (status, data) =>
+  new Response(JSON.stringify(data), { status, headers })
 
+export default async (req, context) => {
   // Handle preflight
-  if (event.httpMethod === 'OPTIONS') {
-    return { statusCode: 200, headers, body: '' }
+  if (req.method === 'OPTIONS') {
+    return new Response('', { status: 200, headers })
+  }
+
+  // Only allow POST
+  if (req.method !== 'POST') {
+    return json(405, { error: 'Method not allowed' })
   }
 
   // Rate limit by IP
-  const ip = event.headers['x-forwarded-for'] || 'unknown'
+  const ip = context?.ip || req.headers.get('x-forwarded-for') || 'unknown'
   if (isRateLimited(ip)) {
-    return {
-      statusCode: 429,
-      headers,
-      body: JSON.stringify({ error: 'Too many requests. Please wait a moment.' }),
-    }
+    return json(429, { error: 'Too many requests. Please wait a moment.' })
   }
 
   // Validate API key exists
   const apiKey = process.env.GEMINI_API_KEY
   if (!apiKey) {
-    return {
-      statusCode: 500,
-      headers,
-      body: JSON.stringify({ error: 'AI service is not configured. Please add GEMINI_API_KEY to Netlify environment variables.' }),
-    }
+    return json(500, { error: 'AI service is not configured. Please add GEMINI_API_KEY to Netlify environment variables.' })
   }
 
   // Parse request body
   let body
   try {
-    body = JSON.parse(event.body || '{}')
+    body = await req.json()
   } catch {
-    return { statusCode: 400, headers, body: JSON.stringify({ error: 'Invalid JSON body' }) }
+    return json(400, { error: 'Invalid JSON body' })
   }
 
-  const { prompt, mode, context } = body
+  const { prompt, mode, context: studentContext } = body
 
   // Validate prompt
   if (!prompt || typeof prompt !== 'string' || prompt.trim().length === 0) {
-    return { statusCode: 400, headers, body: JSON.stringify({ error: 'Prompt is required' }) }
+    return json(400, { error: 'Prompt is required' })
   }
 
   if (prompt.length > 8000) {
-    return { statusCode: 400, headers, body: JSON.stringify({ error: 'Prompt too long (max 8000 characters)' }) }
+    return json(400, { error: 'Prompt too long (max 8000 characters)' })
   }
 
   // Build system instructions based on mode
@@ -104,26 +99,22 @@ exports.handler = async (event) => {
   const systemPrompt = systemPrompts[mode] || systemPrompts.default
 
   // Add student context if provided
-  const contextText = context
-    ? `\n\nStudent context:\n${JSON.stringify(context, null, 2)}\n\n`
+  const contextText = studentContext
+    ? `\n\nStudent context:\n${JSON.stringify(studentContext, null, 2)}\n\n`
     : ''
 
   const fullPrompt = `${systemPrompt}${contextText}\n\nStudent: ${prompt.trim()}`
 
   try {
     const genAI = new GoogleGenerativeAI(apiKey)
-    // Using gemini-1.5-flash — fast and free tier supported
-    const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' })
+    // Using gemini-2.5-flash — fast and free tier supported
+    const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' })
 
     const result   = await model.generateContent(fullPrompt)
     const response = await result.response
     const text     = response.text()
 
-    return {
-      statusCode: 200,
-      headers,
-      body: JSON.stringify({ response: text }),
-    }
+    return json(200, { response: text })
   } catch (err) {
     // Don't expose internal error details
     console.error('Gemini error:', err.message)
@@ -137,10 +128,6 @@ exports.handler = async (event) => {
       userMessage = 'Request blocked by safety filter. Please rephrase your message.'
     }
 
-    return {
-      statusCode: 500,
-      headers,
-      body: JSON.stringify({ error: userMessage }),
-    }
+    return json(500, { error: userMessage })
   }
 }
